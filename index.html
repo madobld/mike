@@ -162,6 +162,7 @@ const ZONES = [
 const stage = document.getElementById('stage');
 const caption = document.getElementById('caption');
 let playing = false;
+let playTimer = null, showtimeTimer = null;
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let soundOn = true;
 
@@ -199,6 +200,7 @@ function play(steps, label, opts){
       TRAIL = 0; trailQ = [];
       draw(IDLE); stage.style.transform='';
       playing = false;
+      playTimer = null;
       light('idle');
       if(opts.after) opts.after();
       return;
@@ -211,7 +213,7 @@ function play(steps, label, opts){
       if(trailQ.length > TRAIL) trailQ.pop();
     }
     stage.style.transform = `translateX(${dx}px) ${s.flip?'scaleX(-1)':''}`;
-    setTimeout(step, reduceMotion.matches ? Math.min(s.ms, 70) : s.ms);
+    playTimer = setTimeout(step, reduceMotion.matches ? Math.min(s.ms, 70) : s.ms);
   })();
 }
 
@@ -315,7 +317,7 @@ function showtime(){
   sndShowtime();
 
   /* The final pose is held first; then the sparkly confetti drops. */
-  setTimeout(()=>{ burstConfetti(); sndCrowd(); }, routineMs + 230 + endHoldMs - 45);
+  showtimeTimer = setTimeout(()=>{ burstConfetti(); sndCrowd(); }, routineMs + 230 + endHoldMs - 45);
 }
 
 /* ---------- glitter confetti ---------- */
@@ -374,6 +376,28 @@ function stepConfetti(){
   else { cx2.clearRect(0,0,cvs.width,cvs.height); confettiRAF = null; }
 }
 
+/* A second click is a curtain call: silence everything and return to idle. */
+function hasActiveClip(){
+  return Object.values(CLIPS).some(el => !el.paused && !el.ended);
+}
+function stopAndReset(){
+  clearTimeout(playTimer); clearTimeout(showtimeTimer);
+  playTimer = showtimeTimer = null;
+  Object.values(CLIPS).forEach(el => { el.pause(); el.currentTime = 0; });
+  if(AC){ AC.close().catch(()=>{}); AC = null; } /* cancels any synth notes too */
+  bits = [];
+  if(confettiRAF) cancelAnimationFrame(confettiRAF);
+  confettiRAF = null; cx2.clearRect(0,0,cvs.width,cvs.height);
+  TRAIL = 0; trailQ = [];
+  playing = false;
+  stage.style.transform = '';
+  draw(IDLE); light('idle');
+}
+function activate(move){
+  if(playing || hasActiveClip()) { stopAndReset(); return; }
+  MOVES[move]();
+}
+
 /* ---------- wiring: zones, legend, keyboard ---------- */
 const MOVES = {
   hat:   track(hatToss),
@@ -384,14 +408,15 @@ const MOVES = {
   showtime: showtime        /* deliberately untracked — never trips the collapse gag */
 };
 
-document.querySelector('.zone-hat').addEventListener('click', MOVES.hat);
-document.querySelector('.zone-glove').addEventListener('click', MOVES.glove);
-document.querySelector('.zone-hips').addEventListener('click', MOVES.hips);
-document.querySelector('.zone-legs').addEventListener('click', MOVES.legs);
-document.querySelector('.zone-feet').addEventListener('click', MOVES.feet);
+document.querySelector('.zone-hat').addEventListener('click', () => activate('hat'));
+document.querySelector('.zone-glove').addEventListener('click', () => activate('glove'));
+document.querySelector('.zone-hips').addEventListener('click', () => activate('hips'));
+document.querySelector('.zone-legs').addEventListener('click', () => activate('legs'));
+document.querySelector('.zone-feet').addEventListener('click', () => activate('feet'));
+canvas.addEventListener('click', () => { if(playing || hasActiveClip()) stopAndReset(); });
 
 document.querySelectorAll('.cue').forEach(cue => {
-  cue.addEventListener('click', () => MOVES[cue.dataset.move]());
+  cue.addEventListener('click', () => activate(cue.dataset.move));
 });
 
 const KEYS = {'1':'hat','2':'glove','3':'hips','4':'legs','5':'feet','6':'showtime'};
