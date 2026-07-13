@@ -273,6 +273,7 @@ function track(fn){
 ============================================================ */
 function showtime(){
   if(playing) return;
+  if(soundOn) primeCrowdAudio();
   const seq = [];
   const at = (arr) => seq.push(...arr);
   /* Fallback matches the supplied theway.m4a; loaded metadata keeps this
@@ -470,6 +471,10 @@ const CUSTOM_AUDIO = {
   crowd:    null    /* claps + cheers on the final pose */
 };
 let AC=null; const ac=()=>AC||(AC=new (window.AudioContext||window.webkitAudioContext)());
+function primeCrowdAudio(){
+  const a = ac();
+  if(a.state === 'suspended') a.resume().catch(()=>{});
+}
 /* preload clips once; if one fails to load/play, fall back to synth for it */
 const CLIPS = {};
 for(const k in CUSTOM_AUDIO){
